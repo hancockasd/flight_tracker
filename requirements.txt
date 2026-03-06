@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+jinja2
+httpx
+pydantic
+pydantic-settings
+python-dotenv
+amadeus
+aiosqlite

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Scrape Status - Flight Price Monitor{% endblock %}
+
+{% block content %}
+<section>
+    <hgroup>
+        <h1>Scrape Status</h1>
+        <p>Monitor data collection progress</p>
+    </hgroup>
+</section>
+
+<section id="scrape-content"
+         {% if is_running %}
+         hx-get="/scrape/status"
+         hx-trigger="every 2s"
+         hx-select="#scrape-content"
+         hx-swap="outerHTML"
+         {% endif %}>
+
+    {% if job %}
+    <article>
+        <header>
+            Job #{{ job.id }}
+            {% if job.status == 'running' %}
+                <span aria-busy="true" style="float:right;">Running...</span>
+            {% elif job.status == 'completed' %}
+                <mark style="float:right;">Completed</mark>
+            {% elif job.status == 'failed' %}
+                <mark style="float:right; background:var(--pico-color-red-500);">Failed</mark>
+            {% endif %}
+        </header>
+
+        <!-- Progress bar -->
+        {% if job.total_destinations > 0 %}
+        {% set pct = ((job.processed_destinations / job.total_destinations) * 100)|int %}
+        <label>Progress: {{ job.processed_destinations }} / {{ job.total_destinations }} destinations</label>
+        <progress value="{{ job.processed_destinations }}" max="{{ job.total_destinations }}"></progress>
+        <small>{{ pct }}% complete · {{ job.total_offers_found }} offers found</small>
+        {% endif %}
+
+        <dl>
+            <dt>Started</dt>
+            <dd>{{ job.started_at }}</dd>
+            {% if job.completed_at %}
+            <dt>Completed</dt>
+            <dd>{{ job.completed_at }}</dd>
+            {% endif %}
+            <dt>Total Destinations</dt>
+            <dd>{{ job.total_destinations }}</dd>
+            <dt>Processed</dt>
+            <dd>{{ job.processed_destinations }}</dd>
+            <dt>Offers Found</dt>
+            <dd>{{ job.total_offers_found }}</dd>
+            {% if job.error_message %}
+            <dt>Error</dt>
+            <dd style="color:var(--pico-color-red-500);">{{ job.error_message }}</dd>
+            {% endif %}
+        </dl>
+
+        {% if not is_running %}
+        <footer>
+            <a href="/flights" role="button">View Results</a>
+            <form method="post" action="/scrape/start" style="display:inline; margin-left:1rem;">
+                <button type="submit" class="secondary">Scrape Again</button>
+            </form>
+        </footer>
+        {% endif %}
+    </article>
+    {% else %}
+    <article>
+        <header>No scrape jobs yet</header>
+        <p>Start a scrape to collect flight price data.</p>
+        <footer>
+            <form method="post" action="/scrape/start">
+                <button type="submit">Start Scrape</button>
+            </form>
+        </footer>
+    </article>
+    {% endif %}
+</section>
+
+<section>
+    <p><a href="/flights">← Back to flights overview</a></p>
+</section>
+{% endblock %}

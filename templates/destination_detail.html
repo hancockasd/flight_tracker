@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}{{ destination.city_name }} ({{ destination.iata_code }}) - Flights from Chengdu{% endblock %}
+
+{% block content %}
+<section>
+    <hgroup>
+        <h1>{{ destination.city_name }} {% if destination.city_name_zh %}({{ destination.city_name_zh }}){% endif %}</h1>
+        <p>{{ destination.country }} · {{ destination.region }} · {{ destination.iata_code }}
+            {% if destination.is_direct %} · <span class="badge-direct">Direct flights available</span>{% endif %}
+        </p>
+    </hgroup>
+    <p><a href="/flights">← Back to all destinations</a></p>
+</section>
+
+<!-- Monthly Price Summary -->
+{% if monthly %}
+<section>
+    <h2>Monthly Price Summary</h2>
+    <div class="price-bars">
+        {% for m in monthly %}
+        {% set ratio = ((m.min_price - global_min) / (global_max - global_min)) if global_max != global_min else 0.5 %}
+        {% set hue = ((1 - ratio) * 120)|int %}
+        <div class="price-bar-item">
+            <div class="price-bar"
+                 style="height: {{ 30 + (ratio * 70)|int }}px; background: hsl({{ hue }}, 70%, 50%);"
+                 title="¥{{ '%.0f'|format(m.min_price) }} - ¥{{ '%.0f'|format(m.max_price) }}">
+            </div>
+            <small>{{ m.month }}</small>
+            <small><strong>¥{{ "%.0f"|format(m.min_price) }}</strong></small>
+            <small>{{ m.count }} offers</small>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<!-- Offers Table -->
+<section>
+    <h2>All Flight Offers</h2>
+    {% if offers %}
+    <figure>
+    <table class="striped">
+        <thead>
+            <tr>
+                <th>Origin</th>
+                <th>Date</th>
+                <th>Price (CNY)</th>
+                <th>Original Price</th>
+                <th>Airline</th>
+                <th>Flight</th>
+                <th>Departure</th>
+                <th>Arrival</th>
+                <th>Stops</th>
+                <th>Duration</th>
+                <th>Source</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for o in offers %}
+            <tr>
+                <td>{{ o.origin }}</td>
+                <td>{{ o.departure_date }}</td>
+                <td><strong>¥{{ "%.0f"|format(o.price_cny) }}</strong></td>
+                <td>{{ "%.2f"|format(o.price_original) }} {{ o.currency_original }}</td>
+                <td>{{ o.airline }}</td>
+                <td>{{ o.flight_number }}</td>
+                <td>{{ o.departure_time[:16] if o.departure_time else '-' }}</td>
+                <td>{{ o.arrival_time[:16] if o.arrival_time else '-' }}</td>
+                <td>
+                    {% if o.stops == 0 %}
+                        <span class="badge-direct">Direct</span>
+                    {% else %}
+                        {{ o.stops }} stop{{ 's' if o.stops > 1 else '' }}
+                        {% if o.transit_cities and o.transit_cities != '[]' %}
+                            <br><small>via {{ o.transit_cities }}</small>
+                        {% endif %}
+                    {% endif %}
+                </td>
+                <td>{{ o.duration }}</td>
+                <td><small>{{ o.source }}</small></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </figure>
+    <p><small>{{ offers|length }} offers found. Fetched at: {{ offers[0].fetched_at[:16] if offers else 'N/A' }}</small></p>
+    {% else %}
+    <article>
+        <p>No offers found for this destination yet. Run a scrape to fetch data.</p>
+    </article>
+    {% endif %}
+</section>
+{% endblock %}

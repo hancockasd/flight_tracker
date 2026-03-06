@@ -1,0 +1,68 @@
+/* Custom styles for Flight Price Monitor */
+
+/* Price bar chart */
+.price-bars {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-end;
+    padding: 1rem 0;
+    overflow-x: auto;
+}
+
+.price-bar-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 60px;
+}
+
+.price-bar {
+    width: 40px;
+    border-radius: 4px 4px 0 0;
+    transition: height 0.3s ease;
+}
+
+.price-bar:hover {
+    opacity: 0.8;
+    cursor: help;
+}
+
+/* Direct flight badge */
+.badge-direct {
+    display: inline-block;
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+    background: #43a047;
+    color: white;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+/* Table tweaks */
+table th a {
+    text-decoration: none;
+    color: inherit;
+}
+
+table th a:hover {
+    text-decoration: underline;
+}
+
+/* Filters grid */
+form[style*="display:contents"] {
+    display: contents;
+}
+
+/* Footer */
+footer.container {
+    margin-top: 2rem;
+    padding: 1rem 0;
+    border-top: 1px solid var(--pico-muted-border-color);
+    text-align: center;
+}
+
+/* Responsive table */
+figure {
+    overflow-x: auto;
+}

@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Flights from CTU - Price Monitor{% endblock %}
+
+{% block content %}
+<section>
+    <hgroup>
+        <h1>International Flights from Chengdu Tianfu (TFU)</h1>
+        <p>
+            {% if last_updated %}
+                Last updated: {{ last_updated }}
+            {% else %}
+                No data yet. Click "Scrape Now" to fetch flight prices.
+            {% endif %}
+        </p>
+    </hgroup>
+
+    <div class="grid" style="align-items: end;">
+        <!-- Filters -->
+        <form method="get" action="/flights" style="display:contents;">
+            <label>
+                Region
+                <select name="region" onchange="this.form.submit()">
+                    <option value="">All Regions</option>
+                    {% for r in regions %}
+                    <option value="{{ r }}" {% if selected_region == r %}selected{% endif %}>{{ r }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>
+                Max Stops
+                <select name="max_stops" onchange="this.form.submit()">
+                    <option value="">Any</option>
+                    <option value="0" {% if max_stops == 0 %}selected{% endif %}>Direct only</option>
+                    <option value="1" {% if max_stops == 1 %}selected{% endif %}>≤ 1 stop</option>
+                    <option value="2" {% if max_stops == 2 %}selected{% endif %}>≤ 2 stops</option>
+                </select>
+            </label>
+            <label>
+                Min Price (CNY)
+                <input type="number" name="min_price" value="{{ min_price or '' }}" placeholder="0" step="100">
+            </label>
+            <label>
+                Max Price (CNY)
+                <input type="number" name="max_price" value="{{ max_price or '' }}" placeholder="99999" step="100">
+            </label>
+            <div>
+                <button type="submit" class="secondary outline" style="margin-bottom:0;">Filter</button>
+            </div>
+            <input type="hidden" name="sort_by" value="{{ sort_by }}">
+            <input type="hidden" name="sort_order" value="{{ sort_order }}">
+        </form>
+
+        <!-- Scrape button -->
+        <div style="text-align:right;">
+            {% if is_running %}
+                <a href="/scrape/status" role="button" class="outline">Scraping...</a>
+            {% else %}
+                <form method="post" action="/scrape/start" style="display:inline;">
+                    <button type="submit">Scrape Now</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<section>
+    {% if flights %}
+    <figure>
+    <table class="striped">
+        <thead>
+            <tr>
+                <th>
+                    <a href="/flights?sort_by=city_name&sort_order={% if sort_by == 'city_name' and sort_order == 'asc' %}desc{% else %}asc{% endif %}&region={{ selected_region or '' }}&max_stops={{ max_stops if max_stops is not none else '' }}&min_price={{ min_price or '' }}&max_price={{ max_price or '' }}">
+                        Destination {% if sort_by == 'city_name' %}{{ '▲' if sort_order == 'asc' else '▼' }}{% endif %}
+                    </a>
+                </th>
+                <th>Country</th>
+                <th>Region</th>
+                <th>
+                    <a href="/flights?sort_by=price_cny&sort_order={% if sort_by == 'price_cny' and sort_order == 'asc' %}desc{% else %}asc{% endif %}&region={{ selected_region or '' }}&max_stops={{ max_stops if max_stops is not none else '' }}&min_price={{ min_price or '' }}&max_price={{ max_price or '' }}">
+                        Lowest Price (CNY) {% if sort_by == 'price_cny' %}{{ '▲' if sort_order == 'asc' else '▼' }}{% endif %}
+                    </a>
+                </th>
+                <th>
+                    <a href="/flights?sort_by=departure_date&sort_order={% if sort_by == 'departure_date' and sort_order == 'asc' %}desc{% else %}asc{% endif %}&region={{ selected_region or '' }}&max_stops={{ max_stops if max_stops is not none else '' }}&min_price={{ min_price or '' }}&max_price={{ max_price or '' }}">
+                        Cheapest Date {% if sort_by == 'departure_date' %}{{ '▲' if sort_order == 'asc' else '▼' }}{% endif %}
+                    </a>
+                </th>
+                <th>Airline</th>
+                <th>
+                    <a href="/flights?sort_by=stops&sort_order={% if sort_by == 'stops' and sort_order == 'asc' %}desc{% else %}asc{% endif %}&region={{ selected_region or '' }}&max_stops={{ max_stops if max_stops is not none else '' }}&min_price={{ min_price or '' }}&max_price={{ max_price or '' }}">
+                        Stops {% if sort_by == 'stops' %}{{ '▲' if sort_order == 'asc' else '▼' }}{% endif %}
+                    </a>
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for f in flights %}
+            <tr>
+                <td>
+                    <a href="/flights/{{ f.destination }}">
+                        <strong>{{ f.city_name }}</strong>
+                        {% if f.city_name_zh %}<br><small>{{ f.city_name_zh }}</small>{% endif %}
+                    </a>
+                </td>
+                <td>{{ f.country }}</td>
+                <td><mark>{{ f.region }}</mark></td>
+                <td><strong>¥{{ "%.0f"|format(f.price_cny) }}</strong></td>
+                <td>{{ f.departure_date }}</td>
+                <td>{{ f.airline }}</td>
+                <td>
+                    {% if f.stops == 0 %}
+                        <span class="badge-direct">Direct</span>
+                    {% else %}
+                        {{ f.stops }} stop{{ 's' if f.stops > 1 else '' }}
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </figure>
+    <p><small>Showing {{ flights|length }} destinations. Prices are approximate (EUR→CNY conversion).</small></p>
+    {% else %}
+    <article>
+        <header>No flight data available</header>
+        <p>Click the <strong>Scrape Now</strong> button above to fetch current flight prices from Chengdu (CTU) to international destinations.</p>
+    </article>
+    {% endif %}
+</section>
+{% endblock %}
