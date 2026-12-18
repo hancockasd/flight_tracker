@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 
 from fastapi import APIRouter, Request, Query
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
@@ -18,6 +19,26 @@ router = APIRouter()
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 
+def _format_duration(value: str) -> str:
+    """Convert ISO 8601 duration (PT22H35M) to human-readable (22h 35m).
+    Passes through strings that are already human-readable."""
+    if not value:
+        return ""
+    m = re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?", value, re.IGNORECASE)
+    if not m:
+        return value  # already human-readable (e.g. "4h 40m")
+    hours = int(m.group(1) or 0)
+    mins  = int(m.group(2) or 0)
+    if hours and mins:
+        return f"{hours}h {mins}m"
+    if hours:
+        return f"{hours}h"
+    return f"{mins}m"
+
+
+templates.env.filters["format_duration"] = _format_duration
+
+
 @router.get("/", response_class=RedirectResponse)
 async def root():
     return RedirectResponse(url="/flights")
@@ -32,6 +53,7 @@ async def flights_overview(
     max_price: float | None = None,
     sort_by: str = "price_cny",
     sort_order: str = "asc",
+    source: str | None = None,
 ):
     db = await get_db()
     try:
@@ -43,6 +65,7 @@ async def flights_overview(
             max_price=max_price,
             sort_by=sort_by,
             sort_order=sort_order,
+            source=source,
         )
         regions = await queries.get_regions(db)
         last_updated = await queries.get_last_scrape_time(db)
@@ -60,6 +83,70 @@ async def flights_overview(
             "sort_order": sort_order,
             "last_updated": last_updated,
             "is_running": is_running,
+            "source": source,
+        })
+    finally:
+        await db.close()
+
+
+@router.get("/flights/date-search", response_class=HTMLResponse)
+async def date_search(
+    request: Request,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    region: str | None = None,
+    max_stops: str | None = None,
+    min_price: str | None = None,
+    max_price: str | None = None,
+    sort_by: str = "price_cny",
+    sort_order: str = "asc",
+    source: str | None = None,
+    dests: list[str] | None = Query(default=None),
+):
+    db = await get_db()
+    try:
+        regions = await queries.get_regions(db)
+        flights = []
+
+        # Parse optional numeric params — empty strings from the form become None
+        max_stops_int = int(max_stops) if max_stops and max_stops.strip() else None
+        min_price_f = float(min_price) if min_price and min_price.strip() else None
+        max_price_f = float(max_price) if max_price and max_price.strip() else None
+
+        # Normalise: if only one date given, search that single day
+        effective_from = date_from or ""
+        effective_to = date_to if date_to else effective_from
+
+        if effective_from:
+            flights = await queries.get_cheapest_per_destination_by_dates(
+                db,
+                date_from=effective_from,
+                date_to=effective_to,
+                region=region,
+                max_stops=max_stops_int,
+                min_price=min_price_f,
+                max_price=max_price_f,
+                sort_by=sort_by,
+                sort_order=sort_order,
+                source=source,
+                destinations=dests,
+            )
+
+        return templates.TemplateResponse("date_search.html", {
+            "request": request,
+            "flights": flights,
+            "regions": regions,
+            "date_from": date_from or "",
+            "date_to": date_to or "",
+            "selected_region": region,
+            "max_stops": max_stops_int,
+            "min_price": min_price_f,
+            "max_price": max_price_f,
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "searched": effective_from != "",
+            "source": source,
+            "dests": dests or [],
         })
     finally:
         await db.close()

@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # Currency
     eur_to_cny_rate: float = 7.85  # fallback hardcoded rate
 
+    # Node.js / Playwright paths (for scrape_dates_trip.py)
+    node_exe: str = r"C:\Program Files\nodejs\node.exe"
+    playwright_path: str = r"C:/Users/I572226/AppData/Roaming/npm/node_modules/playwright"
+
     # Server
     host: str = "0.0.0.0"
     port: int = 8000

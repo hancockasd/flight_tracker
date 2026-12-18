@@ -28,17 +28,6 @@ class SkyscannerScraper(FlightScraper):
     async def is_available(self) -> bool:
         return bool(settings.rapidapi_key and settings.skyscanner_enabled)
 
-    def _convert_to_cny(self, price: float, currency: str) -> float:
-        if currency == "CNY":
-            return price
-        if currency == "EUR":
-            return round(price * settings.eur_to_cny_rate, 2)
-        if currency == "USD":
-            return round(price * 7.25, 2)
-        if currency == "GBP":
-            return round(price * 9.15, 2)
-        return round(price * settings.eur_to_cny_rate, 2)
-
     async def search_cheapest_dates(
         self, origin: str, destination: str, months_ahead: int = 6
     ) -> list[dict]:

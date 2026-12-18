@@ -52,6 +52,7 @@
 
         <!-- Scrape button -->
         <div style="text-align:right;">
+            <a href="/flights/date-search" role="button" class="outline secondary" style="margin-right:0.5rem;">Search by Date</a>
             {% if is_running %}
                 <a href="/scrape/status" role="button" class="outline">Scraping...</a>
             {% else %}
@@ -120,7 +121,7 @@
         </tbody>
     </table>
     </figure>
-    <p><small>Showing {{ flights|length }} destinations. Prices are approximate (EUR→CNY conversion).</small></p>
+    <p><small>Showing {{ flights|length }} destinations. Sources: trip.com (real-time CNY) and Amadeus API (indicative EUR→CNY).</small></p>
     {% else %}
     <article>
         <header>No flight data available</header>

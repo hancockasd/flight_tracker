@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Flight Price Search{% endblock %}
+
+{% block content %}
+<section class="search-section">
+    <hgroup>
+        <h1>✈ Flights from Chengdu (TFU)</h1>
+        <p>Real-time prices scraped from trip.com — sorted cheapest first</p>
+    </hgroup>
+
+    <form method="get" action="/flights/date-search" class="search-form">
+        <div class="form-row">
+            <label class="form-group">
+                <span class="form-label">Departure Date</span>
+                <input type="date" name="date_from" value="{{ date_from }}" required>
+            </label>
+            <label class="form-group">
+                <span class="form-label">Region</span>
+                <select name="region">
+                    <option value="">All Regions</option>
+                    {% for r in regions %}
+                    <option value="{{ r }}" {% if selected_region == r %}selected{% endif %}>{{ r }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="form-group">
+                <span class="form-label">Max Stops</span>
+                <select name="max_stops">
+                    <option value="">Any</option>
+                    <option value="0" {% if max_stops == 0 %}selected{% endif %}>Direct only</option>
+                    <option value="1" {% if max_stops == 1 %}selected{% endif %}>≤ 1 stop</option>
+                </select>
+            </label>
+            <label class="form-group">
+                <span class="form-label">Min Price ¥</span>
+                <input type="number" name="min_price" value="{{ min_price or '' }}" placeholder="0" step="100">
+            </label>
+            <label class="form-group">
+                <span class="form-label">Max Price ¥</span>
+                <input type="number" name="max_price" value="{{ max_price or '' }}" placeholder="99999" step="100">
+            </label>
+            <div class="form-group form-submit">
+                <button type="submit" class="search-btn">Search</button>
+            </div>
+        </div>
+        <input type="hidden" name="sort_by" value="{{ sort_by }}">
+        <input type="hidden" name="sort_order" value="{{ sort_order }}">
+        <input type="hidden" name="source" value="{{ source or '' }}">
+        {% for d in dests %}<input type="hidden" name="dests" value="{{ d }}">{% endfor %}
+    </form>
+</section>
+
+{% if searched %}
+{% if flights %}
+
+{# Compute price range for the bar chart #}
+{% set prices = flights | map(attribute='price_cny') | list %}
+{% set max_price_val = prices | max %}
+{% set min_price_val = prices | min %}
+
+<section class="results-section">
+    <div class="results-header">
+        <div class="results-title">
+            <span class="results-count">{{ flights|length }} destinations</span>
+            <span class="results-date">
+                departing
+                {% if date_from == date_to or not date_to %}
+                    <strong>{{ date_from }}</strong>
+                {% else %}
+                    <strong>{{ date_from }}</strong> → <strong>{{ date_to }}</strong>
+                {% endif %}
+            </span>
+            {% if source == 'trip' %}<span class="source-badge trip">trip.com live</span>{% endif %}
+        </div>
+        <div class="results-meta">
+            <small>Cheapest economy • Prices in CNY • Beijing time (UTC+8)</small>
+        </div>
+    </div>
+
+    <div class="flight-table-wrap">
+        <table class="flight-table">
+            <thead>
+                <tr>
+                    <th class="col-rank">#</th>
+                    {% set dests_qs = dests | join('&dests=') %}
+                    {% set dests_param = ('&dests=' + dests_qs) if dests else '' %}
+                    <th class="col-dest">
+                        <a href="/flights/date-search?date_from={{ date_from }}&date_to={{ date_to }}&sort_by=city_name&sort_order={% if sort_by == 'city_name' and sort_order == 'asc' %}desc{% else %}asc{% endif %}&region={{ selected_region or '' }}&max_stops={{ max_stops if max_stops is not none else '' }}&min_price={{ min_price or '' }}&max_price={{ max_price or '' }}&source={{ source or '' }}{{ dests_param }}">Destination {% if sort_by == 'city_name' %}{{ '▲' if sort_order == 'asc' else '▼' }}{% endif %}</a>
+                    </th>
+                    <th class="col-price">
+                        <a href="/flights/date-search?date_from={{ date_from }}&date_to={{ date_to }}&sort_by=price_cny&sort_order={% if sort_by == 'price_cny' and sort_order == 'asc' %}desc{% else %}asc{% endif %}&region={{ selected_region or '' }}&max_stops={{ max_stops if max_stops is not none else '' }}&min_price={{ min_price or '' }}&max_price={{ max_price or '' }}&source={{ source or '' }}{{ dests_param }}">Price (CNY) {% if sort_by == 'price_cny' %}{{ '▲' if sort_order == 'asc' else '▼' }}{% endif %}</a>
+                    </th>
+                    <th class="col-airline">Airline</th>
+                    <th class="col-time">Departs (BJT)</th>
+                    <th class="col-duration">Duration</th>
+                    <th class="col-stops">
+                        <a href="/flights/date-search?date_from={{ date_from }}&date_to={{ date_to }}&sort_by=stops&sort_order={% if sort_by == 'stops' and sort_order == 'asc' %}desc{% else %}asc{% endif %}&region={{ selected_region or '' }}&max_stops={{ max_stops if max_stops is not none else '' }}&min_price={{ min_price or '' }}&max_price={{ max_price or '' }}&source={{ source or '' }}{{ dests_param }}">Stops {% if sort_by == 'stops' %}{{ '▲' if sort_order == 'asc' else '▼' }}{% endif %}</a>
+                    </th>
+                    <th class="col-region">Region</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in flights %}
+                {% set pct = ((f.price_cny - min_price_val) / (max_price_val - min_price_val + 1) * 100) | int %}
+                {% set hue = (120 - pct * 1.2) | int %}
+                <tr class="flight-row {% if loop.index <= 3 %}top-{{ loop.index }}{% endif %}">
+                    <td class="col-rank">
+                        {% if loop.index == 1 %}<span class="rank-badge gold">1</span>
+                        {% elif loop.index == 2 %}<span class="rank-badge silver">2</span>
+                        {% elif loop.index == 3 %}<span class="rank-badge bronze">3</span>
+                        {% else %}<span class="rank-num">{{ loop.index }}</span>{% endif %}
+                    </td>
+                    <td class="col-dest">
+                        <a href="/flights/{{ f.destination }}" class="dest-link">
+                            <span class="dest-name">{{ f.city_name }}</span>
+                            <span class="dest-code">{{ f.destination }}</span>
+                            {% if f.city_name_zh %}<span class="dest-zh">{{ f.city_name_zh }}</span>{% endif %}
+                        </a>
+                        <span class="dest-country">{{ f.country }}</span>
+                    </td>
+                    <td class="col-price">
+                        <span class="price-value" style="color: hsl({{ hue }}, 80%, 55%);">¥{{ "%.0f"|format(f.price_cny) }}</span>
+                    </td>
+                    <td class="col-airline">
+                        <span class="airline-name">{{ f.airline or '—' }}</span>
+                    </td>
+                    <td class="col-time">
+                        {% if f.departure_time %}
+                            {% if 'T' in f.departure_time %}
+                                <span class="dep-time">{{ f.departure_time[11:16] }}</span>
+                            {% else %}
+                                <span class="dep-time">{{ f.departure_time[:5] }}</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="no-data">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="col-duration">
+                        {% if f.duration %}
+                            <span class="duration">{{ f.duration | format_duration }}</span>
+                        {% else %}
+                            <span class="no-data">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="col-stops">
+                        {% if f.stops == 0 %}
+                            <span class="stops-direct">Direct</span>
+                        {% else %}
+                            <span class="stops-count">{{ f.stops }} stop{{ 's' if f.stops > 1 else '' }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="col-region">
+                        <span class="region-tag region-{{ f.region | lower | replace(' ', '-') }}">{{ f.region }}</span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="results-footer">
+        <small>Data scraped from trip.com · {{ date_from }}{% if date_to and date_to != date_from %} – {{ date_to }}{% endif %} · Economy class · Prices shown are the cheapest available per destination</small>
+    </p>
+</section>
+
+{% else %}
+<section>
+    <article class="no-results">
+        <p>⚠ No flights found for <strong>{{ date_from }}</strong>{% if date_to and date_to != date_from %} – <strong>{{ date_to }}</strong>{% endif %} with the selected filters.</p>
+        <p>Try broadening your filters, or <a href="/scrape/status">run a new scrape</a> first.</p>
+    </article>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

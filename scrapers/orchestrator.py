@@ -15,8 +15,8 @@ from db.queries import (
     bulk_upsert_offers,
 )
 from destinations.discovery import get_or_load_destinations
+from scrapers.browser_scraper import BrowserScraper
 from scrapers.amadeus_scraper import AmadeusScraper
-from scrapers.skyscanner_scraper import SkyscannerScraper
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,7 @@ async def run_scrape():
 
     _running = True
     db = await get_db()
+    browser_ok = False
 
     try:
         # Load destinations
@@ -55,16 +56,22 @@ async def run_scrape():
         _current_job_id = job_id
         logger.info(f"Scrape job {job_id} started: {total} origin×destination pairs ({origins})")
 
-        # Initialize scrapers
+        # Initialize scrapers — browser first, Amadeus as fallback
+        browser = BrowserScraper()
         amadeus = AmadeusScraper()
-        skyscanner = SkyscannerScraper()
+        browser_ok = await browser.is_available()
         amadeus_ok = await amadeus.is_available()
-        skyscanner_ok = await skyscanner.is_available()
 
-        if not amadeus_ok:
-            logger.warning("Amadeus API not configured — scrape will have no data")
+        if browser_ok:
+            logger.info("BrowserScraper (Ctrip API) available — using for cheapest-date discovery")
+        if amadeus_ok:
+            logger.info("AmadeusScraper available — using for individual flight offers")
+        if not browser_ok and not amadeus_ok:
+            logger.warning("No scrapers available — scrape will produce no data")
 
-        semaphore = asyncio.Semaphore(settings.max_concurrent_requests)
+        # Ctrip API calls are lightweight; use full concurrency
+        concurrency = settings.max_concurrent_requests
+        semaphore = asyncio.Semaphore(concurrency)
         processed = 0
         total_offers = 0
 
@@ -76,29 +83,30 @@ async def run_scrape():
             async with semaphore:
                 try:
                     offers = []
-                    cheapest = []
 
-                    if amadeus_ok:
-                        # Step 1: Find cheapest dates
-                        cheapest = await amadeus.search_cheapest_dates(
-                            origin, iata, settings.search_months_ahead
-                        )
+                    # Get sample dates (same helper works for both scrapers)
+                    primary = browser if browser_ok else amadeus
+                    cheapest = await primary.search_cheapest_dates(
+                        origin, iata, settings.search_months_ahead
+                    )
 
-                        # Step 2: Get detailed offers for all sample dates
-                        for entry in cheapest:
-                            date_offers = await amadeus.search_offers(
-                                origin, iata, entry["date"]
-                            )
-                            offers.extend(date_offers)
-                            await asyncio.sleep(settings.request_delay_seconds)
+                    for entry in cheapest:
+                        date = entry["date"]
+                        date_offers = []
 
-                    # Optional: cross-reference with Skyscanner for some destinations
-                    if skyscanner_ok and dest.get("is_direct"):
-                        if amadeus_ok and cheapest:
-                            sky_offers = await skyscanner.search_offers(
-                                origin, iata, cheapest[0]["date"]
-                            )
-                            offers.extend(sky_offers)
+                        # Try browser scraper first
+                        if browser_ok:
+                            date_offers = await browser.search_offers(origin, iata, date)
+
+                        # Fall back to Amadeus if browser returned nothing
+                        if not date_offers and amadeus_ok:
+                            logger.debug(f"  Browser returned nothing for {origin}→{iata} {date}, trying Amadeus")
+                            date_offers = await amadeus.search_offers(origin, iata, date)
+
+                        offers.extend(date_offers)
+
+                        # Respectful delay between requests
+                        await asyncio.sleep(settings.request_delay_seconds)
 
                     # Store results
                     if offers:
@@ -132,4 +140,7 @@ async def run_scrape():
     finally:
         _running = False
         _current_job_id = None
+        if browser_ok:
+            await browser.shutdown()
         await db.close()
+

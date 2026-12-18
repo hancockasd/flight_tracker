@@ -1,12 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Flight Price Monitor{% endblock %}</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-    <link rel="stylesheet" href="/static/css/style.css">
-    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <link rel="stylesheet" href="/static/css/style.css?v=2">
 </head>
 <body>
     <nav class="container">
@@ -15,6 +13,7 @@
         </ul>
         <ul>
             <li><a href="/flights">Overview</a></li>
+            <li><a href="/flights/date-search">Search by Date</a></li>
             <li><a href="/scrape/status">Scrape Status</a></li>
         </ul>
     </nav>
@@ -22,7 +21,7 @@
         {% block content %}{% endblock %}
     </main>
     <footer class="container">
-        <small>International flight prices from Chengdu Tianfu (TFU). Data from Amadeus API. Prices are approximate (EUR→CNY conversion).</small>
+        <small>International flight prices from Chengdu Tianfu (TFU). Data sources: trip.com (real-time CNY) and Amadeus API (indicative EUR→CNY). Check the "Source" column for each offer's origin.</small>
     </footer>
 </body>
 </html>

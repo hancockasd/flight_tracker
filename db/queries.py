@@ -69,19 +69,22 @@ async def get_cheapest_per_destination(
     max_price: float | None = None,
     sort_by: str = "price_cny",
     sort_order: str = "asc",
+    source: str | None = None,
 ) -> list[dict]:
     """Get the cheapest offer for each destination, with optional filters."""
-    base = """
+    source_filter = "AND fo2.source = ?" if source else ""
+    base = f"""
         SELECT fo.*, d.city_name, d.city_name_zh, d.country, d.region, d.is_direct
         FROM flight_offers fo
         JOIN destinations d ON fo.destination = d.iata_code
         WHERE fo.id IN (
             SELECT fo2.id FROM flight_offers fo2
             WHERE fo2.destination = fo.destination
+            {source_filter}
             ORDER BY fo2.price_cny ASC LIMIT 1
         )
     """
-    params: list = []
+    params: list = [source] if source else []
     if region:
         base += " AND d.region = ?"
         params.append(region)
@@ -114,6 +117,72 @@ async def get_offers_for_destination(
            ORDER BY departure_date, price_cny""",
         (iata_code,),
     )
+    rows = await cursor.fetchall()
+    return [dict(r) for r in rows]
+
+
+async def get_cheapest_per_destination_by_dates(
+    db: aiosqlite.Connection,
+    date_from: str,
+    date_to: str,
+    region: str | None = None,
+    max_stops: int | None = None,
+    min_price: float | None = None,
+    max_price: float | None = None,
+    sort_by: str = "price_cny",
+    sort_order: str = "asc",
+    source: str | None = None,
+    destinations: list[str] | None = None,
+) -> list[dict]:
+    """Get the cheapest offer per destination within a departure date range."""
+    source_filter = "AND fo2.source = ?" if source else ""
+    dest_placeholders = ",".join("?" * len(destinations)) if destinations else ""
+    dest_filter_inner = f"AND fo2.destination IN ({dest_placeholders})" if destinations else ""
+    dest_filter_outer = f"AND fo.destination IN ({dest_placeholders})" if destinations else ""
+    base = f"""
+        SELECT fo.*, d.city_name, d.city_name_zh, d.country, d.region, d.is_direct
+        FROM flight_offers fo
+        JOIN destinations d ON fo.destination = d.iata_code
+        WHERE fo.departure_date >= ?
+          AND fo.departure_date <= ?
+          {dest_filter_outer}
+          AND fo.id IN (
+              SELECT fo2.id FROM flight_offers fo2
+              WHERE fo2.destination = fo.destination
+                AND fo2.departure_date >= ?
+                AND fo2.departure_date <= ?
+                {dest_filter_inner}
+                {source_filter}
+              ORDER BY fo2.price_cny ASC LIMIT 1
+          )
+    """
+    params: list = [date_from, date_to]
+    if destinations:
+        params.extend(destinations)
+    params.extend([date_from, date_to])
+    if destinations:
+        params.extend(destinations)
+    if source:
+        params.append(source)
+    if region:
+        base += " AND d.region = ?"
+        params.append(region)
+    if max_stops is not None:
+        base += " AND fo.stops <= ?"
+        params.append(max_stops)
+    if min_price is not None:
+        base += " AND fo.price_cny >= ?"
+        params.append(min_price)
+    if max_price is not None:
+        base += " AND fo.price_cny <= ?"
+        params.append(max_price)
+
+    allowed_sorts = {"price_cny", "city_name", "departure_date", "stops"}
+    col = sort_by if sort_by in allowed_sorts else "price_cny"
+    direction = "DESC" if sort_order.lower() == "desc" else "ASC"
+    base += f" ORDER BY {col} {direction}"
+
+    cursor = await db.execute(base, params)
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 

@@ -37,17 +37,6 @@ class AmadeusScraper(FlightScraper):
         except Exception:
             return False
 
-    def _convert_to_cny(self, price: float, currency: str) -> float:
-        if currency == "CNY":
-            return price
-        if currency == "EUR":
-            return round(price * settings.eur_to_cny_rate, 2)
-        # Rough fallback for USD
-        if currency == "USD":
-            return round(price * 7.25, 2)
-        # Default: treat as EUR
-        return round(price * settings.eur_to_cny_rate, 2)
-
     def _sample_dates(self, months_ahead: int) -> list[str]:
         """Generate one representative Saturday per month for the next N months.
 
